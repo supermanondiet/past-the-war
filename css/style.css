@@ -523,7 +523,8 @@ body[data-theme="dark"] .credits-roll .mark { filter: invert(1); }
   .toggle { width: 38px; height: 38px; padding: 0; justify-content: center; }
   .toggle span { display: none; }
   #chapters { right: calc(2px + var(--sa-r)); }
-  #chapters button { width: 28px; height: 24px; padding-right: 6px; }
+  /* taller ticks are easier to hit with a thumb; the rail stays narrow so it never steals a tap meant for a panel */
+  #chapters button { width: 30px; height: 34px; padding-right: 6px; }
   #chapters button::before { width: 8px; }
   #chapters button.on::before { width: 18px; }
   #chapters button span { display: none; }
@@ -592,7 +593,7 @@ body[data-theme="dark"] .credits-roll .mark { filter: invert(1); }
   .gate-foot { display: none; }
   .lantern-ui .hint { display: none; }
   .lantern-ui .count { margin-top: 6px; }
-  #chapters button { height: 20px; }
+  #chapters button { height: 28px; }
   #lightbox { padding-top: 12px; padding-bottom: 54px; }
   .lb-scroll img { max-height: calc(100svh - 80px); }
   .lb-cap { font-size: 14px; bottom: 14px; }

@@ -27,6 +27,19 @@
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let started = false, shake = 0, autoScroll = false, autoY = null, lastT = performance.now();
 
+  /* ---------- shake ----------
+     Each shaking thing draws from its own channel, a value in -0.5..0.5. On a desktop that is a fresh random every
+     frame. On a phone or tablet it is a tremor instead: random values eased into one another about 14 times a
+     second, so the frame shakes like a handheld camera at any refresh rate, and the eye can still hold on to it. */
+  const jolt = () => {
+    if (!touch) return () => Math.random() - 0.5;
+    let a = 0, b = Math.random() - 0.5, ph = 0;
+    return dt => { ph += dt * 14; while (ph >= 1) { ph -= 1; a = b; b = Math.random() - 0.5; } return a + (b - a) * ph * ph * (3 - 2 * ph); };
+  };
+  // shake is sized in desktop pixels; a phone or tablet takes the same share of its own, smaller screen
+  let qx = 1, qy = 1;
+  const worldJ = [jolt(), jolt()], storyJ = [jolt(), jolt()];
+
   /* ---------- grain texture (generated, no asset) ---------- */
   (() => {
     const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
@@ -45,7 +58,7 @@
   /* ---------- environments ---------- */
   const envs = {};
   $$(".env").forEach(el => {
-    envs[el.dataset.env] = { el, layers: $$(".layer", el).map(l => ({ el: l, depth: +l.dataset.depth || 0, drift: +l.dataset.drift || 0, ground: +l.dataset.ground || 0 })) };
+    envs[el.dataset.env] = { el, layers: $$(".layer", el).map(l => ({ el: l, depth: +l.dataset.depth || 0, drift: +l.dataset.drift || 0, ground: +l.dataset.ground || 0, jx: jolt(), jy: jolt() })) };
   });
 
   /* ---------- drifting cloud bands (the sky never stops moving) ---------- */
@@ -87,11 +100,16 @@
   }
   function tickClouds(dt) {
     for (const c of cloudBands) {
-      if (!c.env.classList.contains("on") || !c.tile) { c.rect = null; continue; }
+      if (!c.env.classList.contains("on") || !c.tile) continue;
       c.off += c.speed * dt * (vw / 1440);
       c.track.style.transform = `translate3d(${(-(c.off % c.tile)).toFixed(1)}px,0,0)`;
-      c.rect = c.el.getBoundingClientRect();
     }
+  }
+  // where the cloud bands and bomber tiers sit on screen, read once at the top of the frame, before any style is
+  // written: reading a box after a write makes the browser recompute every style first, on every read
+  function readSky() {
+    for (const c of cloudBands) c.rect = c.tile && c.env.classList.contains("on") ? c.el.getBoundingClientRect() : null;
+    for (const h of flyerHosts) h.rect = h.env.classList.contains("on") ? h.el.getBoundingClientRect() : null;
   }
 
   /* ---------- lightning: the sky lights up behind the bombers, and for an instant you see their shape ---------- */
@@ -186,7 +204,7 @@
         const travel = (104 + maxW) / ((T.v[0] + T.v[1]) / 2);
         h.cool = (travel / N) * Math.min(T.cell, N) * (0.5 + Math.random());
       }
-      const hr = h.el.getBoundingClientRect();
+      const hr = h.rect || h.el.getBoundingClientRect();   // (no rect yet only on the frame the set comes on stage)
       for (let i = h.planes.length - 1; i >= 0; i--) {
         const p = h.planes[i];
         p.x += p.v * dt;
@@ -206,8 +224,9 @@
             if (p.stick <= 0) p.stick = 4 + h.ti * 3 + Math.floor(Math.random() * 8);
             p.stick--;
             p.drop = p.stick > 0 ? 0.08 + Math.random() * 0.05 : (1.5 + Math.random() * 3.5 + (4 - h.ti)) / Math.max(0.3, lvl);
-            const r = p.img.getBoundingClientRect();
-            FX.dropFrom(r.left + r.width * (0.42 + Math.random() * 0.1), r.top + r.height * 0.62, rnd(T.z), p.v * vw / 100);
+            // the bomb bay, worked out from where the plane was just placed (no layout read)
+            const pw = p.w * vw / 100, ph = pw * p.ar;
+            FX.dropFrom(hr.left + p.x * vw / 100 + pw * (0.42 + Math.random() * 0.1), hr.top + (p.y + bob) * vh / 100 + ph * 0.62, rnd(T.z), p.v * vw / 100);
           }
         }
       }
@@ -314,7 +333,7 @@
   };
   FX.onMuzzle = () => { if (started && Math.random() < 0.6) Sound.gunfire(2 + Math.floor(Math.random() * 7), Math.random() * 0.8); };
 
-  const shakers = $$("[data-shake]:not(.seq)");
+  const shakers = $$("[data-shake]:not(.seq)").map(el => ({ el, k: +el.dataset.shake, top: 0, h: 0 }));
 
   /* ---------- panels ---------- */
   const panels = $$(".panel").map(el => ({ el, img: $(".crop img", el), rot: pair(el.dataset.rot), x: pair(el.dataset.x), par: +(el.dataset.par || 0), top: 0, h: 0 }));
@@ -414,7 +433,7 @@
   /* ---------- sequences ---------- */
   const seqs = $$(".seq").map(el => ({
     el, top: 0, h: 0, stageH: 0, stage: $(".seq-stage", el), img: $(".seq-img", el), vid: $(".seq-video", el), caps: $$(".seq-cap", el).map(c => ({ el: c, a: +c.dataset.in, b: +c.dataset.out })),
-    zoom: pair(el.dataset.zoom, "1,1"), pan: pair(el.dataset.pan, "0,0"), shake: +(el.dataset.shake || 0),
+    zoom: pair(el.dataset.zoom, "1,1"), pan: pair(el.dataset.pan, "0,0"), shake: +(el.dataset.shake || 0), jit: jolt(),
     focus: el.dataset.focus ? pair(el.dataset.focus) : [50, 50],
     booms: el.dataset.booms, book: el.hasAttribute("data-book"), lanterns: el.hasAttribute("data-lanterns"), p: -1, nextBoom: 0,
   }));
@@ -470,12 +489,14 @@
   function measure() {
     vh = innerHeight; vw = innerWidth;
     portrait = vw / vh < 1; narrow = vw < 700;
+    if (touch) { qx = Math.min(1, vw / 1440); qy = Math.min(1, vh / 900); }
     docH = document.documentElement.scrollHeight;
     cues.forEach(c => (c.top = c.el.getBoundingClientRect().top + scrollY));
     panels.forEach(p => { const r = p.el.getBoundingClientRect(); p.top = r.top + scrollY; p.h = r.height; });
     seqs.forEach(s => { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.h = r.height; s.stageH = s.stage ? s.stage.clientHeight : vh; });
     chapters.forEach(c => (c.top = c.el.getBoundingClientRect().top + scrollY));
     cards.forEach(c => { const r = c.el.getBoundingClientRect(); c.top = r.top + scrollY; c.h = r.height; });
+    shakers.forEach(s => { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.h = r.height; });
     cloudBands.forEach(sizeCloud);
   }
 
@@ -599,6 +620,7 @@
     mouse.sx += (mouse.x - mouse.sx) * Math.min(1, dt * 3); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, dt * 3);
 
     collectQuiet();      // read layout first, before this frame writes any styles
+    readSky();
     updateCues(false);
 
     // progress + chapter highlight
@@ -613,11 +635,18 @@
     nowEl.classList.toggle("show", started && !cards.some(c => mid > c.top && mid < c.top + c.h));
     nowEl.classList.toggle("under", nowUnder);
 
-    // shake: the ground takes most of it; the words only tremble, so they stay readable
+    // shake: the ground takes most of it; the words only tremble, so they stay readable.
+    // On a phone or tablet the words hold still: they sit under the reader's thumb, and a page that moves under
+    // the thumb feels broken rather than bombed. The world and the paintings carry the whole quake there.
     if (reduced) shake = 0;
     shake *= Math.pow(0.02, dt);
-    const sk = (k) => shake * k > 0.3 ? `translate3d(${((Math.random() - 0.5) * shake * k).toFixed(1)}px,${((Math.random() - 0.5) * shake * k).toFixed(1)}px,0)` : "";
-    story.style.transform = sk(0.22); world.style.transform = sk(0.35); fxBack.style.transform = sk(0.35);
+    const ks = shake * 0.22;
+    if (!touch) story.style.transform = ks > 0.3 ? `translate3d(${(storyJ[0](dt) * ks).toFixed(1)}px,${(storyJ[1](dt) * ks).toFixed(1)}px,0)` : "";
+    // the world shakes layer by layer (every layer overhangs the screen, so no bare edge ever shows),
+    // and the canvas of bombs and blasts moves with it
+    const kw = shake * 0.35, wOn = kw > 0.3;
+    const wx = wOn ? worldJ[0](dt) * kw * qx : 0, wy = wOn ? worldJ[1](dt) * kw * qy : 0;
+    fxBack.style.transform = wOn ? `translate3d(${wx.toFixed(1)}px,${wy.toFixed(1)}px,0)` : "";
 
     // the sky keeps moving
     tickClouds(dt); tickFlyers(t, dt); tickLightning(t);
@@ -634,7 +663,8 @@
         const d = L.depth;
         let x = -mouse.sx * d * 34 + (L.drift ? Math.sin(t / 9000) * 40 + (cp - 0.5) * -120 : 0);
         let y = -mouse.sy * d * 18 + (0.5 - cp) * d * vh * 0.22;
-        if (L.ground && quake > 0.2 && !reduced) { x += (Math.random() - 0.5) * quake * L.ground * 0.7; y += (Math.random() - 0.5) * quake * L.ground * 1.3; }
+        if (L.ground && quake > 0.2 && !reduced) { x += L.jx(dt) * quake * L.ground * 0.7 * qx; y += L.jy(dt) * quake * L.ground * 1.3 * qy; }
+        x += wx; y += wy;
         L.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${(1 + d * 0.05).toFixed(3)})`;
       });
     }
@@ -653,10 +683,10 @@
     }
 
     // shouting lines shake the world while they hold the centre of the frame
-    for (const el of shakers) {
-      const r = el.getBoundingClientRect(); const c = (r.top + r.height / 2) / vh;
+    for (const s of shakers) {
+      const c = (s.top + s.h / 2 - sy) / vh;
       if (c > 0.25 && c < 0.75 && started && !reduced) {
-        shake = Math.max(shake, +el.dataset.shake * 7);
+        shake = Math.max(shake, s.k * 7);
         if (Math.random() < dt * 1.6) { Sound.boom(0.7, 0.35, (Math.random() - 0.5) * 1.6); buzz(40, 1100); }
       }
     }
@@ -672,13 +702,14 @@
       s.p = p;
       if (s.img) {
         const z = lerp(s.zoom[0], s.zoom[1], ease(p));
-        const jit = s.shake && !reduced ? (Math.random() - 0.5) * s.shake * 2.2 : 0;
+        const jit = s.shake && !reduced ? s.jit(dt) * s.shake * 2.2 : 0;
         let tf;
         if (portrait) {
           // a tall screen sees a slice of the painting: the camera pans from one focus to another as you scroll
           const iw = s.stageH * 16 / 9;
           const f = lerp(s.focus[0], s.focus[1], easeIO(p)) / 100;
-          const tx = clamp(vw / 2 - f * iw - mouse.sx * 14 + jit * iw / 100, vw - iw, 0);
+          // (the shake is a share of the screen's width, as on a desktop, not of the painting's, which is far wider)
+          const tx = clamp(vw / 2 - f * iw - mouse.sx * 14 + jit * vw / 100, vw - iw, 0);
           const origin = `${(((vw / 2 - tx) / iw) * 100).toFixed(2)}% 50%`;
           s.img.style.transformOrigin = origin; if (s.vid) s.vid.style.transformOrigin = origin;
           tf = `translate3d(${tx.toFixed(1)}px,${(lerp(0, s.pan[1], p) - mouse.sy * 0.8 + jit * 0.6).toFixed(2)}%,0) scale(${z.toFixed(4)})`;

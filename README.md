@@ -91,6 +91,9 @@ at a time. Images and the lantern clip load only as their scenes approach. Sound
 Sound is budgeted: explosions, whistles, bomber passes and gunfire share small voice pools (smaller on phones,
 where the reverb is also shorter), a `barrage` bed carries the density of a carpet strike, ambience beds that
 no scene is using are unplugged from the mix, and muting suspends the whole audio engine.
+During a raid the words hold still on phones and tablets (they are under the reader's thumb); the world and the
+paintings carry the quake as a smooth tremor of about 14 Hz, sized to the screen so it takes the same share of a phone
+as of a desktop. Desktops keep the original hard shake, words included.
 `prefers-reduced-motion` turns lightning flicker into a slow glow and removes shake and the 3D lean.
 
 ## Credits
