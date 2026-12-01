@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Past the War · device preview</title>
+<style>
+  /* Dev-only: preview the story at phone and tablet sizes side by side.
+     Serve the project (python tools/serve.py) and open /tools/devices.html */
+  body { margin: 0; background: #1b1b1b; color: #ccc; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  header { padding: 10px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  header button { font: inherit; background: #2c2c2c; color: #eee; border: 1px solid #444; padding: 5px 10px; cursor: pointer; }
+  .row { display: flex; gap: 24px; padding: 0 16px 24px; align-items: flex-start; overflow-x: auto; }
+  figure { margin: 0; }
+  figcaption { padding: 6px 0; opacity: .7; }
+  iframe { border: 1px solid #444; background: #000; display: block; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Device preview</strong>
+  <button data-go="start">Start silent</button>
+  <button data-go="-1">◀ screen</button>
+  <button data-go="1">screen ▶</button>
+  <span data-pos></span>
+</header>
+<div class="row">
+  <figure><figcaption>390 × 844 · phone</figcaption><iframe data-dev src="../index.html" width="390" height="844"></iframe></figure>
+  <figure><figcaption>844 × 390 · phone landscape</figcaption><iframe data-dev src="../index.html" width="844" height="390"></iframe></figure>
+  <figure><figcaption>768 × 1024 · tablet</figcaption><iframe data-dev src="../index.html" width="768" height="1024"></iframe></figure>
+</div>
+<script>
+  // ?only=0 shows one device; ?scale=0.8 shrinks the frames to fit a small screen
+  const q = new URLSearchParams(location.search);
+  if (q.has("only")) document.querySelectorAll("figure").forEach((f, i) => { if (i !== +q.get("only")) f.remove(); });
+  if (q.has("scale")) document.querySelectorAll("figure").forEach(f => { f.style.transformOrigin = "0 0"; f.style.transform = `scale(${q.get("scale")})`; });
+  const frames = [...document.querySelectorAll("[data-dev]")];
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+    const g = b.dataset.go;
+    frames.forEach(f => {
+      const w = f.contentWindow, d = f.contentDocument;
+      if (g === "start") d.querySelector("[data-start-silent]")?.click();
+      else w.scrollBy(0, +g * w.innerHeight * 0.9);
+    });
+  });
+</script>
+</body>
+</html>

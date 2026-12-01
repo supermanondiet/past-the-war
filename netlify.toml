@@ -1,0 +1,5 @@
+# Publish an update:  netlify deploy --prod
+# The build gathers only what the page uses into site/ (never raw/, dist/ or tools/) and uploads that folder.
+[build]
+  command = "python tools/build_site.py https://past-the-war.netlify.app"
+  publish = "site"
