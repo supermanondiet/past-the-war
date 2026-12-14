@@ -33,8 +33,11 @@ const FX = (() => {
     bx.setTransform(DPR, 0, 0, DPR, 0, 0); fx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
 
-  /* ---------- rain & bombs ---------- */
-  let bombAcc = 0;
+  /* ---------- rain & bombs ----------
+     Rain and bombs keep separate budgets. They used to share one: on a large screen the full storm alone
+     filled it, and from then on not one bomb could fall, from the sky or from a plane. */
+  let bombAcc = 0, nRain = 0, nBombs = 0;
+  const MAX_BOMBS = 600;   // a safety net only: a full raid on a large desktop keeps far fewer than this in the air
   function spawnDrop(forceBomb) {
     const z = Math.pow(Math.random(), 1.5) * 0.95 + 0.05;          // depth: 0 far .. 1 near
     const isBomb = !!forceBomb;
@@ -53,11 +56,13 @@ const FX = (() => {
       d.whistled = false;
     }
     drops.push(d);
+    if (isBomb) nBombs++; else nRain++;
   }
 
   // a bomb released from a plane: it keeps the plane's forward speed, then gravity takes it
   function dropFrom(x, y, z, vx) {
-    if (drops.length > 1300) return;
+    if (nBombs >= MAX_BOMBS) return;
+    nBombs++;
     drops.push({
       x, y, z, isBomb: true, vx: vx * (0.7 + Math.random() * 0.2), vy: 40 + Math.random() * 30, len: 0, rot: 0, whistled: false,
       ground: z < 0.55 ? H * (0.58 + z * 0.18 + Math.random() * 0.05) : H * (0.8 + Math.random() * 0.2),
@@ -106,9 +111,9 @@ const FX = (() => {
   function updateDrops(dt) {
     const rate = cur.rain > 0.012 ? cur.rain * 900 * D : 0;          // rain spawns per second at full storm
     spawnAcc += rate * dt;
-    while (spawnAcc > 1) { spawnAcc -= 1; if (drops.length < 1100 * D + 60) spawnDrop(false); }
+    while (spawnAcc > 1) { spawnAcc -= 1; if (nRain < 1100 * D + 60) spawnDrop(false); }
     bombAcc += (cur.bombMix > 0.04 ? cur.bombMix : 0) * 150 * Math.pow(D, 0.7) * dt;   // bombs fall like a second, heavier rain
-    while (bombAcc > 1) { bombAcc -= 1; if (drops.length < 1300) spawnDrop(true); }
+    while (bombAcc > 1) { bombAcc -= 1; if (nBombs < MAX_BOMBS) spawnDrop(true); }
     for (let i = drops.length - 1; i >= 0; i--) {
       const d = drops[i];
       d.x += d.vx * dt; d.y += d.vy * dt;
@@ -116,9 +121,9 @@ const FX = (() => {
         d.vy += (d.fromPlane ? 420 : 220) * dt * (0.4 + d.z);           // gravity: bombs accelerate
         if (d.fromPlane) d.vx *= Math.pow(0.55, dt);                      // air drag bleeds off the plane's speed
         if (!d.whistled && d.z > 0.8 && d.y > H * 0.15 && d.y < d.ground) { d.whistled = true; if (onImpact) onImpact(-d.z, d.x / W); }
-        if (d.y >= d.ground) { blast(d.x, d.ground, d.z); drops.splice(i, 1); continue; }
+        if (d.y >= d.ground) { blast(d.x, d.ground, d.z); drops.splice(i, 1); nBombs--; continue; }
       }
-      if (d.y > H + 120 || d.x < -200 || d.x > W + 200) drops.splice(i, 1);
+      if (d.y > H + 120 || d.x < -200 || d.x > W + 200) { drops.splice(i, 1); if (d.isBomb) nBombs--; else nRain--; }
     }
   }
 
@@ -439,7 +444,7 @@ const FX = (() => {
     set(o) { Object.assign(target, o); },
     snap(o) { Object.assign(target, o); Object.assign(cur, o); },
     // a cut (chapter jump): weather arrives at once and nothing from the old scene keeps falling
-    cut(o) { Object.assign(target, o); Object.assign(cur, target); drops.length = 0; blasts.length = 0; debris.length = 0; smoke.length = 0; tracers.length = 0; spawnAcc = bombAcc = 0; },
+    cut(o) { Object.assign(target, o); Object.assign(cur, target); drops.length = nRain = nBombs = 0; blasts.length = 0; debris.length = 0; smoke.length = 0; tracers.length = 0; spawnAcc = bombAcc = 0; },
     set quiet(r) { quiet = r; },
     set onImpact(f) { onImpact = f; }, set onMuzzle(f) { onMuzzle = f; },
     set lanternMode(v) { lanternMode = v; }, get lanternCount() { return lanterns.length; },

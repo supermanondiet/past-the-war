@@ -53,7 +53,7 @@ Faces are drawn without eyes on purpose: the characters are not anyone in partic
 | `index.html` | The whole script: chapters, narration, panels, cues |
 | `css/style.css` | Greyscale ink look, panels, captions, notebook, HUD |
 | `js/main.js` | Scroll engine: cue system (environment, theme, sound, weather), parallax, tilting panels, sticky sequences (with a camera that pans across the painting on portrait screens), 3D notebook, lanterns, chapter rail, panel viewer |
-| `js/fx.js` | Canvas FX: rain in depth that turns into bombs, ink-bloom explosions, ash, tunnel dust, tracers, fireflies, lanterns. Effects are wiped away around the narration ("quiet zones"), so nothing ever covers the words |
+| `js/fx.js` | Canvas FX: rain in depth that turns into bombs, ink-bloom explosions, ash, tunnel dust, tracers, fireflies, lanterns. Effects are wiped away around the narration ("quiet zones"), so nothing ever covers the words. Rain and bombs have separate particle budgets, so a full storm on a large screen never crowds out the bombs |
 | `js/audio.js` | Procedural Web Audio: rain, wind, B-52 drone, whistles, explosions, tinnitus, heartbeat, crickets, birds, gunfire, jets, the flute (an original pentatonic air), a đàn bầu-like line |
 | `assets/img` | Panels and environments (greyscale WebP, 2400 px; `-m` files are 1200 px for small screens) |
 | `assets/layers` | Transparent ink cut-outs for parallax (mountains, village, paddies, jungle, bomb, blast, title), the side-on B-52 that crosses the sky in endless cells, and three seamless cloud bands that drift forever |
